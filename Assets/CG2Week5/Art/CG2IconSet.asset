@@ -14,18 +14,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CG2IconSet
   entries:
   - key: hp
-    sprite: {fileID: 21300000, guid: c13bead518bfc6041a35f1b6c7d01e91, type: 3}
+    sprite: {fileID: 21300000, guid: 7ad9ac839c04b23459ed3d428576e0b1, type: 3}
   - key: exp
-    sprite: {fileID: 21300000, guid: 75f5f2ed9ced5824a8f2e0158863e7f4, type: 3}
+    sprite: {fileID: 21300000, guid: 13d0322fb268fa448aca6b3392b63742, type: 3}
   - key: coin
-    sprite: {fileID: 21300000, guid: f1b7460cc9bd1f14786895808f600b58, type: 3}
+    sprite: {fileID: 21300000, guid: 8db8c051c8163f341bc2edb04a92e6e4, type: 3}
   - key: damage
-    sprite: {fileID: 21300000, guid: 031a89e3573715f4f833d984de7f00ca, type: 3}
+    sprite: {fileID: 21300000, guid: 0c745ec6618fa6e45ba78b82a83213db, type: 3}
   - key: firerate
-    sprite: {fileID: 21300000, guid: 7722fecc381460243a25dce7fa6056ce, type: 3}
+    sprite: {fileID: 21300000, guid: e23f988c8d5879b42b2e4a0089e1a3cf, type: 3}
   - key: range
-    sprite: {fileID: 21300000, guid: 1044a3377fdab8c44886f1a0a45e828d, type: 3}
+    sprite: {fileID: 21300000, guid: 0a50b1ddcab936d46875b2e1edd3dd4a, type: 3}
   - key: heal
-    sprite: {fileID: 21300000, guid: e9a7b25a1e8b57b4d9aa13b0c3e78e16, type: 3}
+    sprite: {fileID: 21300000, guid: 8e0290044c36144469c7f13edfb6b3bb, type: 3}
   - key: speed
-    sprite: {fileID: 21300000, guid: f192e21732d3cc54883c9976287e5321, type: 3}
+    sprite: {fileID: 21300000, guid: 3861fb05c3b4037408e8fa7f66ee7f3b, type: 3}

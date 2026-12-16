@@ -4,49 +4,33 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-/// <summary>
-/// 5주차 4단계 — 생성형 AI 이미지를 게임 규격 스프라이트로 가공하고, 게임에 교체 적용한다.
-///
-/// 생성형 AI 이미지가 그대로 쓸 수 없는 이유 네 가지와 이 도구의 대응 —
-///   1) 알파가 없다     → 배경 제거: 이미지 테두리에서 시작해 배경색과 비슷한 픽셀만 지운다(flood fill).
-///                          캐릭터 안쪽의 흰 눈동자처럼 테두리와 이어지지 않은 흰색은 지워지지 않는다.
-///                          체크무늬 "가짜 투명" 배경도 테두리의 대표색 2개를 뽑아 함께 지운다.
-///   2) 너무 크다       → 1024px 그대로 PPU 64로 쓰면 16유닛(화면 높이보다 크다). 목표 픽셀 크기로 줄인다.
-///   3) 여백이 제멋대로 → 내용물 경계로 잘라낸 뒤 정사각형 캔버스 가운데에 다시 앉힌다.
-///   4) 가장자리 반투명 → 알파를 0/1로 이진화한다. 반투명 테두리는 Point 필터에서 지저분한 띠(halo)가 된다.
-///
-/// 원본은 건드리지 않는다. 결과는 Assets/CG2Week5/MyArt/{Characters|Icons}/ 에 새 PNG로 저장된다.
-/// </summary>
 public class ArtStudioWindow : EditorWindow
 {
-    const string OUT_ROOT = "Assets/CG2Week5/MyArt";
-    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset";
+    const string OUT_ROOT = "Assets/CG2Week5/MyArt"; // 가공된 스프라이트 저장 최상위 경로
+    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset"; // 아이콘 세트 에셋 경로
 
-    enum Target { Player = 64, Enemy = 48, Projectile = 24, Icon = 32 }
+    enum Target { Player = 64, Enemy = 48, Projectile = 24, Icon = 32 } // 용도별 목표 픽셀 크기 열거형
 
-    // ── 가공 ──
-    Texture2D _source;
-    Target _target = Target.Player;
-    int _gridCols = 1, _gridRows = 1, _cell;
-    float _tolerance = 0.12f;
-    bool _global;
-    bool _outline = true;
-    Color _outlineColor = new(0.08f, 0.07f, 0.1f, 1f);
-    string _outName = "";
-    string _report = "";
+    Texture2D _source; // 원본 AI 이미지 텍스처
+    Target _target = Target.Player; // 현재 선택된 가공 용도
+    int _gridCols = 1, _gridRows = 1, _cell; // 시트 분할 열, 행 및 대상 칸 인덱스
+    float _tolerance = 0.12f; // 배경색 제거 허용 오차
+    bool _global; // 전역 크로마키 제거 활성화 여부
+    bool _outline = true; // 1px 외곽선 생성 여부
+    Color _outlineColor = new(0.08f, 0.07f, 0.1f, 1f); // 외곽선 색상
+    string _outName = ""; // 출력 파일명
+    string _report = ""; // 가공 결과 요약 메시지
 
-    // ── 교체 ──
-    Sprite _player, _enemy, _projectile;
-    readonly Dictionary<string, Sprite> _icons = new();
-    Vector2 _scroll;
+    Sprite _player, _enemy, _projectile; // 교체할 캐릭터 및 투사체 스프라이트
+    readonly Dictionary<string, Sprite> _icons = new(); // 교체할 UI 아이콘 딕셔너리
+    Vector2 _scroll; // 에디터 창 스크롤 위치
 
-    // Sprite 칸은 기본으로 64px 미리보기가 그려진다. 한 줄 높이로 줄여 11칸이 한 화면에 들어오게 한다.
-    static readonly GUILayoutOption OneLine = GUILayout.Height(18);
+    static readonly GUILayoutOption OneLine = GUILayout.Height(18); // 인스펙터 필드 한 줄 높이 옵션
 
     [MenuItem("CG2 Lab/5주차/4. 아트 스튜디오 — AI 이미지 가공·교체", priority = 40)]
-    static void Open() => GetWindow<ArtStudioWindow>("CG2 Art Studio").minSize = new Vector2(420, 560);
+    static void Open() => GetWindow<ArtStudioWindow>("CG2 Art Studio").minSize = new Vector2(420, 560); // 아트 스튜디오 창 열기
 
-    void OnGUI()
+    void OnGUI() // 에디터 창 UI 렌더링
     {
         _scroll = EditorGUILayout.BeginScrollView(_scroll);
 
@@ -91,9 +75,7 @@ public class ArtStudioWindow : EditorWindow
         EditorGUILayout.EndScrollView();
     }
 
-    // ────────────────────────────────────────────────────────── 가공
-
-    void Process()
+    void Process() // 원본 이미지를 가공하고 결과 에셋 연결
     {
         string srcPath = AssetDatabase.GetAssetPath(_source);
         string name = string.IsNullOrWhiteSpace(_outName)
@@ -107,12 +89,10 @@ public class ArtStudioWindow : EditorWindow
         else if (_target == Target.Projectile) _projectile = sprite;
     }
 
-    /// <summary>원본 파일을 읽어 가공하고 MyArt 폴더에 스프라이트로 저장한다. 창 없이도 호출할 수 있다.</summary>
     public static Sprite ProcessToAsset(string srcPath, int targetPx, bool isIcon, int cols, int rows, int cell,
-                                        float tolerance, bool global, Color? outline, string outName, out string report)
+                                        float tolerance, bool global, Color? outline, string outName, out string report) // 파일 로드 및 가공 후 PNG 에셋 저장
     {
         var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-        // 임포트 설정(Read/Write, 압축, 최대 크기)과 무관하게 원본 파일을 직접 읽는다.
         src.LoadImage(File.ReadAllBytes(srcPath));
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -133,53 +113,43 @@ public class ArtStudioWindow : EditorWindow
         return AssetDatabase.LoadAssetAtPath<Sprite>(outPath);
     }
 
-    /// <summary>가공 파이프라인 본체. 메뉴 없이 테스트할 수 있게 static으로 둔다.</summary>
     public static Texture2D Pipeline(Texture2D src, int targetPx, int cols, int rows, int cell,
-                                     float tolerance, bool global, Color? outline, out string info)
+                                     float tolerance, bool global, Color? outline, out string info) // 배경제거·트림·리사이즈·외곽선 픽셀 파이프라인 실행
     {
-        // 0) 시트 분할 — 해당 칸만 잘라낸다
         int cw = src.width / cols, ch = src.height / rows;
-        int cx = cell % cols, cy = rows - 1 - cell / cols;           // 0번 칸 = 왼쪽 위
+        int cx = cell % cols, cy = rows - 1 - cell / cols;
         var px = src.GetPixels(cx * cw, cy * ch, cw, ch);
         int w = cw, h = ch;
 
-        // 1) 배경 제거 — 테두리 대표색 최대 2개 + flood fill
         var bgColors = BorderColors(px, w, h);
         int removed = global ? GlobalRemove(px, bgColors, tolerance) : FloodRemove(px, w, h, bgColors, tolerance);
         bool hadAlpha = bgColors.Count == 0;
 
-        // 1-2) 디프린지 — AI 이미지의 경계는 배경색과 섞인 반투명 색이다(마젠타 배경이면 보라색 띠).
-        //      원본 해상도에서 경계를 몇 px 깎아 낸다. 1024→64 축소에서 3px은 0.2px도 안 되므로 형태는 그대로다.
         int fringe = hadAlpha ? 0 : Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(w, h) / (float)targetPx * 0.2f), 1, 4);
         for (int i = 0; i < fringe; i++) Erode(px, w, h);
 
-        // 2) 내용물 경계로 트림
         if (!OpaqueBounds(px, w, h, out var r))
         {
             info = "⚠ 남은 픽셀이 없습니다. 배경 허용 오차를 내리세요.";
             return new Texture2D(targetPx, targetPx, TextureFormat.RGBA32, false);
         }
 
-        // 3) 목표 크기로 축소 — 긴 변을 (목표 - 외곽선 여유)에 맞춘다. 영역 평균(Box) 필터.
         int margin = outline.HasValue ? 1 : 0;
         int inner = targetPx - margin * 2;
         float scale = Mathf.Min((float)inner / r.width, (float)inner / r.height);
         int dw = Mathf.Max(1, Mathf.RoundToInt(r.width * scale)), dh = Mathf.Max(1, Mathf.RoundToInt(r.height * scale));
         var small = BoxDownscale(px, w, r, dw, dh);
 
-        // 4) 정사각형 캔버스에 배치 — 가로 가운데, 세로는 바닥에 붙인다(발이 캔버스 바닥에 닿게)
         var outPx = new Color[targetPx * targetPx];
         int ox = (targetPx - dw) / 2, oy = margin;
         for (int y = 0; y < dh; y++)
             for (int x = 0; x < dw; x++)
             {
                 var c = small[y * dw + x];
-                if (c.a < 0.5f) continue;                              // 알파 이진화 — 반투명 테두리(halo) 제거
-                // 축소 결과는 알파를 곱한 상태라 알파로 나눠 원래 색을 되살린다.
+                if (c.a < 0.5f) continue;
                 outPx[(oy + y) * targetPx + ox + x] = Clamp01(new Color(c.r / c.a, c.g / c.a, c.b / c.a, 1f));
             }
 
-        // 5) 1px 외곽선
         int outlineCount = 0;
         if (outline.HasValue) outlineCount = AddOutline(outPx, targetPx, outline.Value);
 
@@ -195,21 +165,17 @@ public class ArtStudioWindow : EditorWindow
         return tex;
     }
 
-    static Color Clamp01(Color c) => new(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), c.a);
+    static Color Clamp01(Color c) => new(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), c.a); // 색상 채널 0~1 범위 제한
 
-    /// <summary>
-    /// 테두리 픽셀에서 배경 대표색을 뽑는다. 이미 투명한 테두리면(알파 있는 PNG) 빈 목록을 돌려준다.
-    /// 체크무늬 가짜 투명 배경은 두 색이 번갈아 나오므로 최대 2개까지 뽑는다.
-    /// </summary>
-    static List<Color> BorderColors(Color[] px, int w, int h)
+    static List<Color> BorderColors(Color[] px, int w, int h) // 테두리 영역의 주요 배경 대표색 추출
     {
         var buckets = new Dictionary<int, (Color sum, int n)>();
         int transparent = 0, total = 0;
-        void Add(Color c)
+        void Add(Color c) // 테두리 픽셀 색상 빈도 누적
         {
             total++;
             if (c.a < 0.5f) { transparent++; return; }
-            int key = ((int)(c.r * 15) << 8) | ((int)(c.g * 15) << 4) | (int)(c.b * 15);   // 4bit 양자화
+            int key = ((int)(c.r * 15) << 8) | ((int)(c.g * 15) << 4) | (int)(c.b * 15);
             buckets.TryGetValue(key, out var b);
             buckets[key] = (b.sum + c, b.n + 1);
         }
@@ -222,12 +188,12 @@ public class ArtStudioWindow : EditorWindow
         var sorted = new List<(Color sum, int n)>(buckets.Values);
         sorted.Sort((a, b) => b.n.CompareTo(a.n));
         for (int i = 0; i < sorted.Count && i < 2; i++)
-            if (i == 0 || sorted[i].n > total * 0.15f)                     // 두 번째 색은 충분히 많을 때만(체크무늬)
+            if (i == 0 || sorted[i].n > total * 0.15f)
                 list.Add(sorted[i].sum / sorted[i].n);
         return list;
     }
 
-    static bool IsBg(Color c, List<Color> bg, float tol)
+    static bool IsBg(Color c, List<Color> bg, float tol) // 배경색 유사도 판별
     {
         if (c.a < 0.5f) return true;
         foreach (var b in bg)
@@ -235,8 +201,7 @@ public class ArtStudioWindow : EditorWindow
         return false;
     }
 
-    /// <summary>크로마키 방식 — 연결 여부와 상관없이 배경색과 비슷한 픽셀을 모두 지운다.</summary>
-    static int GlobalRemove(Color[] px, List<Color> bg, float tol)
+    static int GlobalRemove(Color[] px, List<Color> bg, float tol) // 이미지 전체에서 배경색과 유사한 픽셀 제거
     {
         if (bg.Count == 0) return 0;
         int removed = 0;
@@ -245,12 +210,12 @@ public class ArtStudioWindow : EditorWindow
         return removed;
     }
 
-    static int FloodRemove(Color[] px, int w, int h, List<Color> bg, float tol)
+    static int FloodRemove(Color[] px, int w, int h, List<Color> bg, float tol) // 테두리와 연결된 배경 픽셀만 플러드 필 제거
     {
         if (bg.Count == 0) return 0;
         var seen = new bool[px.Length];
         var q = new Queue<int>();
-        void Seed(int i) { if (!seen[i] && IsBg(px[i], bg, tol)) { seen[i] = true; q.Enqueue(i); } }
+        void Seed(int i) { if (!seen[i] && IsBg(px[i], bg, tol)) { seen[i] = true; q.Enqueue(i); } } // 탐색 시작점 큐 등록
         for (int x = 0; x < w; x++) { Seed(x); Seed((h - 1) * w + x); }
         for (int y = 0; y < h; y++) { Seed(y * w); Seed(y * w + w - 1); }
 
@@ -269,8 +234,7 @@ public class ArtStudioWindow : EditorWindow
         return removed;
     }
 
-    /// <summary>투명 픽셀과 맞닿은 불투명 픽셀을 한 겹 지운다.</summary>
-    static void Erode(Color[] px, int w, int h)
+    static void Erode(Color[] px, int w, int h) // 투명 영역과 맞닿은 외곽 픽셀 침식 제거
     {
         var kill = new List<int>();
         for (int y = 0; y < h; y++)
@@ -285,7 +249,7 @@ public class ArtStudioWindow : EditorWindow
         foreach (var i in kill) px[i] = Color.clear;
     }
 
-    static bool OpaqueBounds(Color[] px, int w, int h, out RectInt r)
+    static bool OpaqueBounds(Color[] px, int w, int h, out RectInt r) // 불투명 픽셀의 최소 바운딩 박스 계산
     {
         int minX = w, minY = h, maxX = -1, maxY = -1;
         for (int y = 0; y < h; y++)
@@ -299,11 +263,7 @@ public class ArtStudioWindow : EditorWindow
         return maxX >= 0;
     }
 
-    /// <summary>
-    /// 영역 평균 축소. 최근접(Nearest)으로 1024→64를 하면 16픽셀 중 1개만 골라 선이 끊기고 점이 튄다.
-    /// 알파 가중 평균이라 투명 픽셀의 색(보통 검정)이 가장자리로 번지지 않는다.
-    /// </summary>
-    static Color[] BoxDownscale(Color[] px, int w, RectInt r, int dw, int dh)
+    static Color[] BoxDownscale(Color[] px, int w, RectInt r, int dw, int dh) // 알파 가중 영역 평균 기반 이미지 축소
     {
         var o = new Color[dw * dh];
         float sx = (float)r.width / dw, sy = (float)r.height / dh;
@@ -319,12 +279,12 @@ public class ArtStudioWindow : EditorWindow
                         var c = px[yy * w + xx];
                         R += c.r * c.a; G += c.g * c.a; B += c.b * c.a; A += c.a; n++;
                     }
-                o[y * dw + x] = n == 0 ? Color.clear : new Color(R / n, G / n, B / n, A / n);   // 프리멀티플라이 상태
+                o[y * dw + x] = n == 0 ? Color.clear : new Color(R / n, G / n, B / n, A / n);
             }
         return o;
     }
 
-    static int AddOutline(Color[] px, int s, Color c)
+    static int AddOutline(Color[] px, int s, Color c) // 불투명 픽셀 주위에 1px 외곽선 추가
     {
         var add = new List<int>();
         for (int y = 0; y < s; y++)
@@ -339,14 +299,7 @@ public class ArtStudioWindow : EditorWindow
         return add.Count;
     }
 
-    // ────────────────────────────────────────────────────────── 교체
-
-    /// <summary>
-    /// MyArt 폴더의 파일명 규칙으로 칸을 채운다.
-    ///   Characters/…player…  Characters/…enemy… (또는 slime·monster)  Characters/…projectile… (또는 bullet)
-    ///   Icons/…{key}…        예: ai_icons_hp.png, heal_icon.png
-    /// </summary>
-    void AutoFill()
+    void AutoFill() // MyArt 폴더의 스프라이트 자동 검색 및 슬롯 할당
     {
         foreach (var guid in AssetDatabase.FindAssets("t:Sprite", new[] { OUT_ROOT }))
         {
@@ -366,7 +319,7 @@ public class ArtStudioWindow : EditorWindow
         Repaint();
     }
 
-    void Apply()
+    void Apply() // 가공된 스프라이트와 아이콘을 게임 오브젝트 및 프리팹에 적용
     {
         if (EditorApplication.isPlaying) { EditorUtility.DisplayDialog("교체 적용", "Play를 멈춘 뒤 실행하세요.", "확인"); return; }
         var log = new List<string>();
@@ -393,9 +346,8 @@ public class ArtStudioWindow : EditorWindow
                 if (kv.Value != null) { set.Set(kv.Key, kv.Value); iconCount++; }
             EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
-            foreach (var ic in Object.FindObjectsByType<CG2UIIcon>((FindObjectsSortMode)FindObjectsInactive.Include)) ic.Refresh();
-            // 레벨업·상점 카드의 아이콘은 Play 중에 세트에서 다시 읽는다. 에디터 화면도 맞춰 둔다.
-            foreach (var shop in Object.FindObjectsByType<ShopPanel>((FindObjectsSortMode)FindObjectsInactive.Include)) EditorUtility.SetDirty(shop);
+            foreach (var ic in Object.FindObjectsByType<CG2UIIcon>(FindObjectsInactive.Include, FindObjectsSortMode.None)) ic.Refresh();
+            foreach (var shop in Object.FindObjectsByType<ShopPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None)) EditorUtility.SetDirty(shop);
         }
         log.Add($"UI 아이콘 {iconCount}종 교체 → CG2IconSet (HUD·레벨업·상점 공통)");
 
@@ -404,7 +356,7 @@ public class ArtStudioWindow : EditorWindow
                   "\n        ── Play 해서 확인 ── ① 캐릭터가 콜라이더와 맞는 크기인가 ② 가장자리에 흰 띠(halo)가 없는가");
     }
 
-    static string SwapPrefab(string path, string label, Sprite s)
+    static string SwapPrefab(string path, string label, Sprite s) // 프리팹의 스프라이트 교체 및 저장
     {
         var root = PrefabUtility.LoadPrefabContents(path);
         if (root == null) return $"{label} : ⚠ 프리팹 없음 ({path})";
@@ -416,8 +368,7 @@ public class ArtStudioWindow : EditorWindow
         return line;
     }
 
-    /// <summary>스프라이트 크기와 콜라이더 지름을 나란히 보여 준다. 차이가 크면 히트박스가 어긋난다.</summary>
-    static string Line(string label, Sprite s, CircleCollider2D col)
+    static string Line(string label, Sprite s, CircleCollider2D col) // 스프라이트 크기와 콜라이더 지름 비교 로그 생성
     {
         var size = s.bounds.size;
         var ti = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(s)) as TextureImporter;

@@ -7,30 +7,20 @@ using UnityEngine.Tilemaps;
 
 /// <summary>
 /// "캐릭터가 안 보인다" 같은 증상의 원인을 한 번에 찾기 위한 진단 도구.
-///
-/// 2D에서 무언가 안 보이는 원인은 대개 다음 중 하나다.
-///   ① Sorting Layer 순서 — 뒤에 있는 레이어가 위에 그려진다
-///   ② 오브젝트가 화면 밖 — 카메라가 다른 곳을 보고 있다
-///   ③ 렌더러/오브젝트 비활성
-///   ④ 스프라이트 미할당
-///   ⑤ 카메라 Culling Mask에서 제외
-/// 하나씩 추측해서 고치면 시간이 오래 걸리므로, 다섯 가지를 한꺼번에 찍는다.
 /// </summary>
 public static class CG2Diagnostics
 {
     [MenuItem("CG2 Lab/진단 — 왜 안 보이는지 찍어보기", priority = 200)]
-    public static void Dump()
+    public static void Dump() // 렌더링 및 씬 상태 진단 출력
     {
         var sb = new StringBuilder();
         sb.AppendLine("═══ CG2 진단 ═══");
 
-        // ── ① Sorting Layer 순서 ───────────────────────────────────
         sb.AppendLine("\n[Sorting Layer] 아래로 갈수록 위에 그려진다");
         var layers = SortingLayer.layers;
         for (int i = 0; i < layers.Length; i++)
             sb.AppendLine($"    {i}  {layers[i].name,-10} (id {layers[i].id})");
 
-        // ── ② 카메라 ───────────────────────────────────────────────
         var cam = Camera.main;
         if (cam == null) sb.AppendLine("\n[카메라] MainCamera 없음 ⚠");
         else
@@ -42,15 +32,12 @@ public static class CG2Diagnostics
             sb.AppendLine($"    보이는 범위  X [{cam.transform.position.x - halfW:F1} … {cam.transform.position.x + halfW:F1}]  " +
                           $"Y [{cam.transform.position.y - halfH:F1} … {cam.transform.position.y + halfH:F1}]");
             sb.AppendLine($"    Culling Mask {cam.cullingMask}  ({MaskNames(cam.cullingMask)})");
-            // 클립 평면 — 여기가 무너지면 배경색만 칠하고 아무것도 안 그린다.
-            // 스프라이트는 z=0, 카메라는 z=-10이므로 깊이 10이 [near, far] 안에 들어와야 한다.
             sb.AppendLine($"    Clip  near {cam.nearClipPlane}  far {cam.farClipPlane}  " +
                           $"→ 스프라이트까지 깊이 {Mathf.Abs(cam.transform.position.z):F1} " +
                           $"{(cam.farClipPlane > Mathf.Abs(cam.transform.position.z) && cam.nearClipPlane < Mathf.Abs(cam.transform.position.z) ? "✓ 범위 안" : "⚠ 범위 밖 — 아무것도 안 그려진다")}");
             sb.AppendLine($"    Clear {cam.clearFlags}  배경색 {cam.backgroundColor}  depth {cam.depth}");
         }
 
-        // ── ③ 플레이어 집중 진단 ───────────────────────────────────
         var player = GameObject.FindGameObjectWithTag("Player");
         sb.AppendLine("\n[플레이어]");
         if (player == null) sb.AppendLine("    씬에 'Player' 태그 오브젝트가 없다 ⚠");
@@ -74,9 +61,8 @@ public static class CG2Diagnostics
             }
         }
 
-        // ── ④ 타일맵들 ─────────────────────────────────────────────
         sb.AppendLine("\n[Tilemap]");
-        var maps = Object.FindObjectsByType<TilemapRenderer>((FindObjectsSortMode)FindObjectsInactive.Include);
+        var maps = Object.FindObjectsByType<TilemapRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         if (maps.Length == 0) sb.AppendLine("    씬에 타일맵 없음");
         foreach (var r in maps)
         {
@@ -96,41 +82,28 @@ public static class CG2Diagnostics
             }
         }
 
-        // ── 2D 조명 ────────────────────────────────────────────────
-        // URP 2D Renderer의 기본 머티리얼이 Lit이면 Light2D 없이는 스프라이트가 검게 나온다.
-        var lights = Object.FindObjectsByType<Light2D>((FindObjectsSortMode)FindObjectsInactive.Include);
+        var lights = Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         sb.AppendLine($"\n[Light2D] {lights.Length}개");
         foreach (var l in lights)
         {
             sb.AppendLine($"    {Path(l.transform)}  type {l.lightType}  " +
                           $"intensity {l.intensity}  color {l.color}  enabled {l.enabled}");
-            // 조명이 있어도 대상 Sorting Layer가 비어 있으면 아무것도 안 비춘다.
             sb.AppendLine($"        비추는 Sorting Layer : {TargetLayers(l)}");
         }
         if (lights.Length == 0)
             sb.AppendLine("    없음 — 머티리얼이 Sprite-Lit 계열이면 모든 스프라이트가 검게 나온다 ⚠");
 
-        // ── ⑤ 판정 ─────────────────────────────────────────────────
         sb.AppendLine("\n[판정]");
         sb.AppendLine(Verdict(player, maps, cam));
 
         Debug.Log(sb.ToString());
     }
 
-    /// <summary>
-    /// URP 2D 전역 조명을 씬에 넣는다.
-    ///
-    /// URP 2D Renderer의 기본 머티리얼이 Lit이면 스프라이트는 빛을 받아야 보인다.
-    /// Light2D가 하나도 없으면 전부 검게 그려진다 — 화면이 꺼진 것처럼 보인다.
-    /// Global 타입 Light2D 하나면 모든 Sorting Layer가 균일하게 밝아진다.
-    /// </summary>
     [MenuItem("CG2 Lab/진단 — 2D 전역 조명 추가 · 복구", priority = 201)]
-    public static void AddGlobalLight2D()
+    public static void AddGlobalLight2D() // 전역 조명 생성 및 복구
     {
-        // 이미 있으면 새로 만들지 않고 고친다.
-        // 조명이 있는데도 화면이 검은 경우가 대부분 "대상 레이어 비어 있음"이기 때문이다.
         Light2D light = null;
-        foreach (var l in Object.FindObjectsByType<Light2D>((FindObjectsSortMode)FindObjectsInactive.Include))
+        foreach (var l in Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (l.lightType == Light2D.LightType.Global) { light = l; break; }
 
         bool created = false;
@@ -162,33 +135,15 @@ public static class CG2Diagnostics
                   "        어둡게 하려면 이 조명의 intensity나 color를 낮추세요.");
     }
 
-    /// <summary>
-    /// 씬의 모든 Light2D가 모든 Sorting Layer를 비추도록 맞춘다.
-    ///
-    /// Sorting Layer를 새로 추가하면 기존 조명의 대상 목록에 자동으로 들어가지 않는다.
-    /// 그 상태에서는 새 레이어의 스프라이트가 통째로 검게 그려진다 —
-    /// 조명이 아예 없으면 멀쩡한데, 있는데 안 비추면 검어지는 것이 함정이다.
-    /// 그래서 Sorting Layer를 건드리는 쪽에서 이 함수를 반드시 같이 호출한다.
-    /// </summary>
-    internal static int RepairAllLight2DTargetLayers()
+    internal static int RepairAllLight2DTargetLayers() // 모든 2D 조명의 대상 레이어 복구
     {
         int n = 0;
-        foreach (var l in Object.FindObjectsByType<Light2D>((FindObjectsSortMode)FindObjectsInactive.Include))
+        foreach (var l in Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None))
             if (AddMissingSortingLayers(l)) n++;
         return n;
     }
 
-    /// <summary>
-    /// 조명의 대상 목록에 **빠져 있는 레이어만 더한다.**
-    ///
-    /// 전체 목록으로 덮어쓰면 "이 조명은 배경만 비춘다" 같은 의도적인 제외 설정이 날아간다.
-    /// 새로 만든 레이어가 반드시 비춰지는 것만 보장하면 되므로, 없는 것만 추가하는 편이
-    /// 목적을 똑같이 달성하면서 기존 설정을 건드리지 않는다.
-    ///
-    /// URP가 이 목록을 public으로 노출하지 않아 SerializedObject로 다룬다.
-    /// </summary>
-    /// <returns>실제로 무언가 추가했으면 true</returns>
-    static bool AddMissingSortingLayers(Light2D light)
+    static bool AddMissingSortingLayers(Light2D light) // 누락된 Sorting Layer 추가
     {
         var so = new SerializedObject(light);
         var prop = so.FindProperty("m_ApplyToSortingLayers");
@@ -213,11 +168,8 @@ public static class CG2Diagnostics
         return true;
     }
 
-    // ────────────────────────────────────────────────────────────── 판정
-
-    static string Verdict(GameObject player, TilemapRenderer[] maps, Camera cam)
+    static string Verdict(GameObject player, TilemapRenderer[] maps, Camera cam) // 렌더링 이상 원인 판정
     {
-        // 클립 평면부터 본다. 여기가 무너지면 정렬이 아무리 맞아도 화면에 아무것도 안 나온다.
         if (cam != null)
         {
             float depth = Mathf.Abs(cam.transform.position.z);
@@ -228,7 +180,6 @@ public static class CG2Diagnostics
                        "        → 'CG2 Lab → 시네머신 → 카메라 리그 구성'을 다시 실행하면 복구된다.";
         }
 
-        // 스프라이트가 "검게" 나오는 대표 원인 — Lit 머티리얼인데 빛이 닿지 않는다.
         {
             var sr0 = player != null ? player.GetComponent<SpriteRenderer>() : null;
             string sh = sr0 != null && sr0.sharedMaterial != null && sr0.sharedMaterial.shader != null
@@ -237,13 +188,12 @@ public static class CG2Diagnostics
 
             if (lit)
             {
-                var lights = Object.FindObjectsByType<Light2D>((FindObjectsSortMode)FindObjectsInactive.Include);
+                var lights = Object.FindObjectsByType<Light2D>(FindObjectsInactive.Include, FindObjectsSortMode.None);
                 if (lights.Length == 0)
                     return $"    스프라이트가 Lit 머티리얼('{sh}')인데 씬에 Light2D가 하나도 없다.\n" +
                            "        URP 2D에서 이 조합은 모든 스프라이트를 검게 그린다.\n" +
                            "        → 'CG2 Lab → 진단 — 2D 전역 조명 추가 · 복구' 실행.";
 
-                // 조명이 있어도 플레이어의 Sorting Layer를 비추지 않으면 검게 남는다.
                 string playerLayer = sr0.sortingLayerName;
                 bool covered = false;
                 foreach (var l in lights)
@@ -286,15 +236,7 @@ public static class CG2Diagnostics
         return "    렌더링 조건상 플레이어는 보여야 한다. 위 수치를 함께 확인하라.";
     }
 
-    // ────────────────────────────────────────────────────────────── 유틸
-
-    /// <summary>
-    /// 머티리얼과 셰이더를 함께 찍는다.
-    ///
-    /// URP 2D에서 스프라이트가 검게 나오는 대표 원인이 "Sprite-Lit 머티리얼 + Light2D 없음"이다.
-    /// 셰이더 이름에 Lit이 들어 있는지가 판별 기준이므로 반드시 셰이더까지 봐야 한다.
-    /// </summary>
-    static string MatInfo(Material m)
+    static string MatInfo(Material m) // 머티리얼 및 셰이더 정보 반환
     {
         if (m == null) return "없음 ⚠";
         string shader = m.shader != null ? m.shader.name : "셰이더 없음 ⚠";
@@ -302,14 +244,7 @@ public static class CG2Diagnostics
         return $"'{m.name}'  셰이더 '{shader}'{(lit ? "  ← Lit 계열: Light2D 필요" : "")}";
     }
 
-    /// <summary>
-    /// Light2D가 실제로 비추는 Sorting Layer 목록.
-    ///
-    /// URP는 이 값을 public으로 노출하지 않아 SerializedObject로 읽어야 한다.
-    /// 코드로 AddComponent한 Light2D는 이 목록이 비어 있을 수 있는데,
-    /// 그러면 조명이 켜져 있어도 아무것도 비추지 않아 스프라이트가 검게 남는다.
-    /// </summary>
-    internal static string TargetLayers(Light2D light)
+    internal static string TargetLayers(Light2D light) // 조명이 적용되는 Sorting Layer 목록 반환
     {
         var prop = new SerializedObject(light).FindProperty("m_ApplyToSortingLayers");
         if (prop == null || !prop.isArray) return "읽을 수 없음";
@@ -324,14 +259,14 @@ public static class CG2Diagnostics
         return string.Join(", ", names);
     }
 
-    static int IndexOf(string layerName)
+    static int IndexOf(string layerName) // Sorting Layer 인덱스 조회
     {
         var layers = SortingLayer.layers;
         for (int i = 0; i < layers.Length; i++) if (layers[i].name == layerName) return i;
         return -1;
     }
 
-    static bool InView(Camera cam, Bounds b)
+    static bool InView(Camera cam, Bounds b) // 카메라 시야 내 포함 여부 판별
     {
         float halfH = cam.orthographicSize, halfW = halfH * cam.aspect;
         var c = cam.transform.position;
@@ -339,7 +274,7 @@ public static class CG2Diagnostics
                b.max.y >= c.y - halfH && b.min.y <= c.y + halfH;
     }
 
-    static string MaskNames(int mask)
+    static string MaskNames(int mask) // Culling Mask 비트마스크를 레이어 이름으로 변환
     {
         if (mask == ~0) return "Everything";
         var sb = new StringBuilder();
@@ -352,7 +287,7 @@ public static class CG2Diagnostics
         return sb.ToString();
     }
 
-    static string Path(Transform t)
+    static string Path(Transform t) // 하이어라키 전체 경로 문자열 생성
     {
         var s = t.name;
         while (t.parent != null) { t = t.parent; s = t.name + "/" + s; }

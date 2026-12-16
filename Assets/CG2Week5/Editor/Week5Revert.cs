@@ -4,27 +4,17 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// 5주차 되돌리기 메뉴 — 4주차와 같이, 단계를 틀려도 그 단계 직전 상태로 돌아가 다시 해 볼 수 있게 한다.
-///
-///   되돌리기 — 1단계 카메라 리그     리그·Brain 제거, 2주차 CameraFollow 다시 켬
-///   되돌리기 — 3단계 UI 구성         Canvas 3개 → Starter v8의 Canvas 1개 배치로 복원
-///   되돌리기 — 4단계 에셋 교체       플레이어·적·투사체·아이콘을 플레이스홀더로 복원 (MyArt 파일은 남긴다)
-///   되돌리기 — 5단계 Sprite Atlas    아틀라스 2종 삭제
-///
-/// 어느 것도 학생이 만든 파일(MyArt)을 지우지 않는다.
-/// </summary>
 public static class Week5Revert
 {
-    const string STATIC = "Canvas_HUD_Static";
-    const string DYNAMIC = "Canvas_HUD_Dynamic";
-    const string POPUP = "Canvas_Popup";
-    const string ART = "Assets/StarterProject/Art";
-    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset";
-    const string ICON_DIR = "Assets/CG2Week5/Art/Placeholder";
-    const string ATLAS_DIR = "Assets/CG2Week5/Atlas";
+    const string STATIC = "Canvas_HUD_Static"; // 정적 HUD 캔버스 이름
+    const string DYNAMIC = "Canvas_HUD_Dynamic"; // 동적 HUD 캔버스 이름
+    const string POPUP = "Canvas_Popup"; // 팝업 캔버스 이름
+    const string ART = "Assets/StarterProject/Art"; // 기본 아트 폴더 경로
+    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset"; // 아이콘 세트 에셋 경로
+    const string ICON_DIR = "Assets/CG2Week5/Art/Placeholder"; // 플레이스홀더 아이콘 경로
+    const string ATLAS_DIR = "Assets/CG2Week5/Atlas"; // 아틀라스 저장 경로
 
-    static bool Blocked()
+    static bool Blocked() // 플레이 모드 실행 중 여부 확인
     {
         if (!EditorApplication.isPlaying) return false;
         EditorUtility.DisplayDialog("되돌리기", "Play를 멈춘 뒤 실행하세요.", "확인");
@@ -32,16 +22,15 @@ public static class Week5Revert
     }
 
     [MenuItem("CG2 Lab/5주차/되돌리기 — 1단계 카메라 리그", priority = 90)]
-    static void RevertRig()
+    static void RevertRig() // 카메라 리그 제거 메뉴 실행
     {
         if (Blocked()) return;
-        // 리그 코드는 Cinemachine 전용 어셈블리에 있다. 메뉴 이름으로 부른다.
         if (!EditorApplication.ExecuteMenuItem("CG2 Lab/시네머신/되돌리기 — 카메라 리그 제거"))
             Debug.Log("[CG2] 카메라 리그 메뉴가 없습니다(Cinemachine 미설치). 되돌릴 리그가 없습니다.");
     }
 
     [MenuItem("CG2 Lab/5주차/되돌리기 — 3단계 UI 구성", priority = 91)]
-    static void RevertUI()
+    static void RevertUI() // 분리된 3개 캔버스를 기본 단일 캔버스로 복원
     {
         if (Blocked()) return;
         var hud = Object.FindAnyObjectByType<HUD>(FindObjectsInactive.Include);
@@ -55,14 +44,12 @@ public static class Week5Revert
         int group = Undo.GetCurrentGroup();
         var canvas = hud.gameObject;
 
-        // 3-5 비교 메뉴로 합쳐 둔 상태여도 정적 요소는 아래에서 함께 지운다.
         foreach (var name in new[] { "TopBar", "Icon_HP", "Icon_EXP", "Icon_Coin", "ShopButton" })
         {
             var t = canvas.transform.Find(name);
             if (t != null) Undo.DestroyObjectImmediate(t.gameObject);
         }
 
-        // 게임오버 창은 Starter의 것이다. 팝업 Canvas를 지우기 전에 원래 자리로 옮긴다.
         var so = new SerializedObject(hud);
         var gameOver = (GameObject)so.FindProperty("gameOverPanel").objectReferenceValue;
         if (gameOver != null) Undo.SetTransformParent(gameOver.transform, canvas.transform, "GameOver 복귀");
@@ -73,7 +60,6 @@ public static class Week5Revert
             if (go != null) Undo.DestroyObjectImmediate(go);
         }
 
-        // ── Starter v8 StarterSceneBuilder.BuildUI와 같은 값으로 되돌린다 ──
         Undo.RecordObject(canvas, "rename");
         canvas.name = "Canvas";
         var c = canvas.GetComponent<Canvas>();
@@ -101,7 +87,7 @@ public static class Week5Revert
         foreach (var g in canvas.GetComponentsInChildren<Graphic>(true))
         {
             Undo.RecordObject(g, "raycast");
-            g.raycastTarget = true;   // Starter는 모든 Graphic이 기본값(켬)이었다
+            g.raycastTarget = true;
         }
 
         Undo.CollapseUndoOperations(group);
@@ -112,7 +98,7 @@ public static class Week5Revert
     }
 
     [MenuItem("CG2 Lab/5주차/되돌리기 — 4단계 에셋 교체", priority = 92)]
-    static void RevertArt()
+    static void RevertArt() // 교체된 스프라이트 및 아이콘을 플레이스홀더로 복구
     {
         if (Blocked()) return;
         var lines = new System.Collections.Generic.List<string>();
@@ -140,7 +126,7 @@ public static class Week5Revert
             }
             EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
-            foreach (var ic in Object.FindObjectsByType<CG2UIIcon>((FindObjectsSortMode)FindObjectsInactive.Include)) ic.Refresh();
+            foreach (var ic in Object.FindObjectsByType<CG2UIIcon>(FindObjectsInactive.Include, FindObjectsSortMode.None)) ic.Refresh();
         }
         lines.Add($"UI 아이콘 {icons}종 → 플레이스홀더");
 
@@ -150,7 +136,7 @@ public static class Week5Revert
     }
 
     [MenuItem("CG2 Lab/5주차/되돌리기 — 5단계 Sprite Atlas", priority = 93)]
-    static void RevertAtlas()
+    static void RevertAtlas() // 생성된 5주차 Sprite Atlas 파일 삭제
     {
         if (Blocked()) return;
         var removed = new System.Collections.Generic.List<string>();
@@ -165,9 +151,7 @@ public static class Week5Revert
               "        스프라이트가 원본 텍스처로 그려집니다. '5. Sprite Atlas 재적용'으로 다시 만들 수 있습니다.");
     }
 
-    // ────────────────────────────────────────────────────────── 헬퍼
-
-    static string SetPrefab(string path, string label, string spritePath)
+    static string SetPrefab(string path, string label, string spritePath) // 프리팹 스프라이트 교체 및 저장
     {
         var s = AssetDatabase.LoadAssetAtPath<Sprite>(spritePath);
         if (s == null) return $"{label} : ⚠ 플레이스홀더 없음 ({spritePath})";
@@ -179,7 +163,7 @@ public static class Week5Revert
         return $"{label} → {s.name}";
     }
 
-    static void Starter(Component c, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    static void Starter(Component c, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size) // UI RectTransform 기본 배치 복원
     {
         if (c == null) return;
         var rt = (RectTransform)c.transform;
@@ -188,7 +172,7 @@ public static class Week5Revert
         rt.anchoredPosition = pos; rt.sizeDelta = size;
     }
 
-    static void StarterText(TextMeshProUGUI t, Vector2 anchor, Vector2 pos, TextAlignmentOptions align)
+    static void StarterText(TextMeshProUGUI t, Vector2 anchor, Vector2 pos, TextAlignmentOptions align) // TMP 텍스트 레이아웃 및 정렬 복원
     {
         if (t == null) return;
         Starter(t, anchor, anchor, pos, new Vector2(200, 30));
@@ -196,7 +180,7 @@ public static class Week5Revert
         t.fontSize = 18; t.alignment = align;
     }
 
-    static GameObject FindRoot(string name)
+    static GameObject FindRoot(string name) // 활성 씬의 최상위 루트 오브젝트 검색
     {
         foreach (var go in EditorSceneManager.GetActiveScene().GetRootGameObjects())
             if (go.name == name) return go;

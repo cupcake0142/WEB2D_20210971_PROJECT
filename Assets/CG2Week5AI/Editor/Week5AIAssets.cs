@@ -4,51 +4,37 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-/// <summary>
-/// 5주차 AI 에셋 패키지 — docs/asset_prompt.md 프롬프트로 만든 샘플 이미지 5장(캐릭터 3 + 아이콘 시트 2)을
-/// 아트 스튜디오와 같은 파이프라인으로 가공해 게임에 교체 적용하고, 적용 전 상태로 되돌린다.
-///
-///   AI 에셋 추가     Raw/ 원본 5장 → MyArt/{Characters|Icons}/ai_*.png 11종 가공 → Player·Enemy·Projectile·아이콘 세트 교체
-///   기존 에셋으로 복구  추가 직전에 기록해 둔 스프라이트로 되돌린다. 기록이 없으면 4단계 되돌리기(플레이스홀더)로 대신한다.
-///
-/// 원본 이미지에서 미리 정리한 것 (docs/SAMPLE의 생성 원본과 다른 점) —
-///   · 오른쪽 아래 생성 도구 워터마크(✦)를 배경색으로 덮었다. 남겨 두면 내용물 경계가 넓어져 캐릭터가 작아진다.
-///   · player.png 아래쪽 130px의 어두운 바닥띠를 배경색으로 덮었다. 남겨 두면 바닥색이 배경 대표색으로 뽑혀
-///     같은 계열인 캐릭터의 검은 외곽선까지 지워진다(프롬프트 규칙 1 "no floor" 위반 사례).
-/// </summary>
 public static class Week5AIAssets
 {
-    const string ROOT = "Assets/CG2Week5AI";
-    const string RAW = ROOT + "/Raw";
-    const string BACKUP_DIR = ROOT + "/Backup";
-    const string BACKUP = BACKUP_DIR + "/week5_before_ai.json";
-    const string MY_ART = "Assets/CG2Week5/MyArt";
-    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset";
-    const string ICON_DIR = "Assets/CG2Week5/Art/Placeholder";
-    const string ATLAS_DIR = "Assets/CG2Week5/Atlas";
-    const string ENEMY = "Assets/StarterProject/Prefabs/Enemy.prefab";
-    const string PROJECTILE = "Assets/StarterProject/Prefabs/Projectile.prefab";
-    const string PLAYER = "player", ENEMY_SLOT = "enemy", PROJECTILE_SLOT = "projectile";
+    const string ROOT = "Assets/CG2Week5AI"; // AI 에셋 패키지 루트 경로
+    const string RAW = ROOT + "/Raw"; // 원본 이미지 폴더 경로
+    const string BACKUP_DIR = ROOT + "/Backup"; // 백업 폴더 경로
+    const string BACKUP = BACKUP_DIR + "/week5_before_ai.json"; // 백업 파일 경로
+    const string MY_ART = "Assets/CG2Week5/MyArt"; // 가공된 스프라이트 출력 경로
+    const string ICON_SET = "Assets/CG2Week5/Art/CG2IconSet.asset"; // 아이콘 세트 에셋 경로
+    const string ICON_DIR = "Assets/CG2Week5/Art/Placeholder"; // 플레이스홀더 아이콘 경로
+    const string ATLAS_DIR = "Assets/CG2Week5/Atlas"; // 아틀라스 폴더 경로
+    const string ENEMY = "Assets/StarterProject/Prefabs/Enemy.prefab"; // 적 프리팹 경로
+    const string PROJECTILE = "Assets/StarterProject/Prefabs/Projectile.prefab"; // 투사체 프리팹 경로
+    const string PLAYER = "player", ENEMY_SLOT = "enemy", PROJECTILE_SLOT = "projectile"; // 슬롯 식별 키
 
-    // 아트 스튜디오 기본값과 같다. 배경이 #FF00FF 단색이라 전역 제거(크로마키)를 켠다.
-    const float TOLERANCE = 0.12f;
-    const bool GLOBAL = true;
-    static readonly Color OUTLINE = new(0.08f, 0.07f, 0.1f, 1f);
+    const float TOLERANCE = 0.12f; // 크로마키 배경 허용 오차
+    const bool GLOBAL = true; // 전역 크로마키 제거 활성화 여부
+    static readonly Color OUTLINE = new(0.08f, 0.07f, 0.1f, 1f); // 외곽선 색상
 
-    readonly struct Job
+    readonly struct Job // 개별 이미지 가공 작업 정의 구조체
     {
-        public readonly string raw, outName, slot;
-        public readonly int px, cols, rows, cell;
-        public readonly bool icon;
-        public Job(string raw, string outName, string slot, int px, bool icon, int cols = 1, int rows = 1, int cell = 0)
+        public readonly string raw, outName, slot; // 원본명, 출력명, 대상 슬롯
+        public readonly int px, cols, rows, cell; // 목표 픽셀 크기 및 시트 분할 정보
+        public readonly bool icon; // 아이콘 여부
+        public Job(string raw, string outName, string slot, int px, bool icon, int cols = 1, int rows = 1, int cell = 0) // 작업 구조체 초기화
         {
             this.raw = raw; this.outName = outName; this.slot = slot; this.px = px; this.icon = icon;
             this.cols = cols; this.rows = rows; this.cell = cell;
         }
     }
 
-    // 칸 번호 0 = 왼쪽 위, 1 = 오른쪽 위, 2 = 왼쪽 아래, 3 = 오른쪽 아래 (asset_prompt.md §6)
-    static readonly Job[] Jobs =
+    static readonly Job[] Jobs = // 가공할 AI 샘플 에셋 작업 목록
     {
         new("ai_player_knight", "ai_player_knight", PLAYER, 64, false),
         new("ai_enemy_slime", "ai_enemy_slime", ENEMY_SLOT, 48, false),
@@ -64,33 +50,31 @@ public static class Week5AIAssets
     };
 
     [System.Serializable]
-    class Slot { public string key; public string sprite; }
+    class Slot { public string key; public string sprite; } // 백업용 슬롯 직렬화 클래스
 
     [System.Serializable]
-    class Backup
+    class Backup // 백업 데이터 직렬화 클래스
     {
-        public string savedAt;
-        public string scene;
-        public List<Slot> slots = new();
+        public string savedAt; // 백업 일시
+        public string scene; // 백업 당시 씬 경로
+        public List<Slot> slots = new(); // 저장된 스프라이트 슬롯 목록
 
-        public string Get(string key)
+        public string Get(string key) // 키에 해당하는 스프라이트 참조 문자열 조회
         {
             foreach (var s in slots) if (s.key == key) return s.sprite;
             return null;
         }
     }
 
-    static bool Blocked(string title)
+    static bool Blocked(string title) // 플레이 모드 실행 중 여부 확인
     {
         if (!EditorApplication.isPlaying) return false;
         EditorUtility.DisplayDialog(title, "Play를 멈춘 뒤 실행하세요.", "확인");
         return true;
     }
 
-    // ────────────────────────────────────────────────────────── 추가
-
     [MenuItem("CG2 Lab/5주차/AI 에셋 추가 — 샘플 11종 가공·교체", priority = 45)]
-    static void AddMenu()
+    static void AddMenu() // AI 에셋 일괄 가공 및 교체 메뉴 실행
     {
         const string title = "AI 에셋 추가";
         if (Blocked(title)) return;
@@ -115,8 +99,7 @@ public static class Week5AIAssets
         Add();
     }
 
-    /// <summary>대화상자 없이 추가한다. 메뉴와 자동화(MCP · 테스트)가 같이 쓴다.</summary>
-    public static bool Add()
+    public static bool Add() // AI 에셋 가공 및 교체 본 처리
     {
         const string title = "AI 에셋 추가";
         if (EditorApplication.isPlaying) { Debug.LogWarning("[CG2] Play를 멈춘 뒤 실행하세요."); return false; }
@@ -124,15 +107,12 @@ public static class Week5AIAssets
         if (missing.Count > 0) { Debug.LogError($"[CG2] 원본 이미지가 없습니다: {RAW}/{string.Join(", ", missing)}"); return false; }
         bool hadBackup = File.Exists(BACKUP);
 
-        // 1) 기존 상태 기록 — 아이콘 세트를 만들기 전에 찍어야 '세트가 없던 상태'도 기록된다.
         if (!hadBackup) SaveBackup();
 
-        // 2) 아이콘 세트가 없으면(3단계 UI 구성 전) 플레이스홀더 세트를 먼저 만든다. 3단계를 나중에 실행해도 교체한 아이콘은 유지된다.
         var set = AssetDatabase.LoadAssetAtPath<CG2IconSet>(ICON_SET);
         bool createdSet = set == null;
         if (createdSet) set = UIBuilder.EnsureIconSet();
 
-        // 3) 가공 — 아트 스튜디오와 같은 파이프라인
         var made = new Dictionary<string, Sprite>();
         var reports = new List<string>();
         try
@@ -149,7 +129,6 @@ public static class Week5AIAssets
         }
         finally { EditorUtility.ClearProgressBar(); }
 
-        // 4) 교체
         reports.Add(SetPlayer(made.GetValueOrDefault(PLAYER)));
         reports.Add(SetPrefab(ENEMY, "Enemy", made.GetValueOrDefault(ENEMY_SLOT)));
         reports.Add(SetPrefab(PROJECTILE, "Projectile", made.GetValueOrDefault(PROJECTILE_SLOT)));
@@ -165,7 +144,7 @@ public static class Week5AIAssets
         return true;
     }
 
-    static List<string> MissingRaws()
+    static List<string> MissingRaws() // 누락된 원본 이미지 파일명 목록 반환
     {
         var missing = new List<string>();
         foreach (var j in Jobs)
@@ -173,10 +152,8 @@ public static class Week5AIAssets
         return missing;
     }
 
-    // ────────────────────────────────────────────────────────── 복구
-
     [MenuItem("CG2 Lab/5주차/AI 에셋 → 기존 에셋으로 복구", priority = 46)]
-    static void RestoreMenu()
+    static void RestoreMenu() // 기존 에셋으로 복구 메뉴 실행
     {
         const string title = "기존 에셋으로 복구";
         if (Blocked(title)) return;
@@ -200,8 +177,7 @@ public static class Week5AIAssets
         Restore(choice == 2);
     }
 
-    /// <summary>대화상자 없이 복구한다. 기록이 없으면 false.</summary>
-    public static bool Restore(bool deleteFiles)
+    public static bool Restore(bool deleteFiles) // 백업 기록 기반 스프라이트 복구 처리
     {
         if (EditorApplication.isPlaying) { Debug.LogWarning("[CG2] Play를 멈춘 뒤 실행하세요."); return false; }
         if (!File.Exists(BACKUP)) { Debug.LogWarning($"[CG2] 복구 기록이 없습니다 ({BACKUP})."); return false; }
@@ -218,7 +194,6 @@ public static class Week5AIAssets
         var set = AssetDatabase.LoadAssetAtPath<CG2IconSet>(ICON_SET);
         if (set != null)
         {
-            // 추가 전에 아이콘 세트가 없었으면 기록이 비어 있다 → 플레이스홀더로 채운다.
             var icons = new Dictionary<string, Sprite>();
             foreach (var key in CG2IconSet.Keys)
                 icons[key] = LoadRef(b.Get(key)) ?? AssetDatabase.LoadAssetAtPath<Sprite>($"{ICON_DIR}/icon_{key}.png");
@@ -233,7 +208,6 @@ public static class Week5AIAssets
             lines.Add($"가공 파일 {deleted}개 삭제 (MyArt/ai_*.png)");
         }
 
-        // 기록은 복구에 한 번 쓰고 지운다. 다음 'AI 에셋 추가' 때 그 시점 상태를 새로 기록한다.
         AssetDatabase.DeleteAsset(BACKUP);
         lines.Add(RebuildAtlasIfAny());
 
@@ -243,9 +217,7 @@ public static class Week5AIAssets
         return true;
     }
 
-    // ────────────────────────────────────────────────────────── 기록
-
-    static void SaveBackup()
+    static void SaveBackup() // 현재 적용 중인 스프라이트 참조를 JSON으로 백업
     {
         var b = new Backup
         {
@@ -264,17 +236,16 @@ public static class Week5AIAssets
         AssetDatabase.ImportAsset(BACKUP);
     }
 
-    static void Add(Backup b, string key, Sprite s)
+    static void Add(Backup b, string key, Sprite s) // 백업 객체에 슬롯 항목 추가
     {
         string r = Ref(s);
         if (r != null) b.slots.Add(new Slot { key = key, sprite = r });
     }
 
-    /// <summary>스프라이트를 "GUID:로컬ID"로 기록한다. 시트를 잘라 만든 스프라이트(서브 에셋)도 정확히 되찾는다.</summary>
-    static string Ref(Sprite s) =>
+    static string Ref(Sprite s) => // 스프라이트의 GUID 및 로컬 ID 문자열 반환
         s != null && AssetDatabase.TryGetGUIDAndLocalFileIdentifier(s, out string guid, out long id) ? $"{guid}:{id}" : null;
 
-    static Sprite LoadRef(string r)
+    static Sprite LoadRef(string r) // GUID 및 로컬 ID 문자열로 스프라이트 에셋 로드
     {
         if (string.IsNullOrEmpty(r)) return null;
         var parts = r.Split(':');
@@ -285,9 +256,7 @@ public static class Week5AIAssets
         return null;
     }
 
-    // ────────────────────────────────────────────────────────── 교체
-
-    static string SetPlayer(Sprite s)
+    static string SetPlayer(Sprite s) // 씬 내 Player 오브젝트의 스프라이트 교체
     {
         if (s == null) return "Player     : ⚠ 스프라이트 없음 — 건너뜀";
         var p = GameObject.FindGameObjectWithTag("Player");
@@ -297,7 +266,7 @@ public static class Week5AIAssets
         return Line("Player", s, p.GetComponent<CircleCollider2D>());
     }
 
-    static string SetPrefab(string path, string label, Sprite s)
+    static string SetPrefab(string path, string label, Sprite s) // 프리팹의 스프라이트 교체 및 저장
     {
         if (s == null) return $"{label,-10} : ⚠ 스프라이트 없음 — 건너뜀";
         var root = PrefabUtility.LoadPrefabContents(path);
@@ -314,7 +283,7 @@ public static class Week5AIAssets
         return line;
     }
 
-    static string SetIcons(CG2IconSet set, Dictionary<string, Sprite> icons)
+    static string SetIcons(CG2IconSet set, Dictionary<string, Sprite> icons) // 아이콘 세트 갱신 및 씬 내 UI 새로고침
     {
         if (set == null) return "UI 아이콘  : ⚠ 아이콘 세트 없음";
         Undo.RecordObject(set, "Icon set");
@@ -323,30 +292,27 @@ public static class Week5AIAssets
             if (kv.Value != null) { set.Set(kv.Key, kv.Value); names.Add(kv.Value.name); }
         EditorUtility.SetDirty(set);
         AssetDatabase.SaveAssets();
-        foreach (var ic in Object.FindObjectsByType<CG2UIIcon>((FindObjectsSortMode)FindObjectsInactive.Include)) ic.Refresh();
-        foreach (var shop in Object.FindObjectsByType<ShopPanel>((FindObjectsSortMode)FindObjectsInactive.Include)) EditorUtility.SetDirty(shop);
+        foreach (var ic in Object.FindObjectsByType<CG2UIIcon>(FindObjectsInactive.Include, FindObjectsSortMode.None)) ic.Refresh();
+        foreach (var shop in Object.FindObjectsByType<ShopPanel>(FindObjectsInactive.Include, FindObjectsSortMode.None)) EditorUtility.SetDirty(shop);
         return $"UI 아이콘  : {names.Count}종 → {string.Join(", ", names)}";
     }
 
-    /// <summary>아틀라스는 '그 시점의' 스프라이트로 만들어진다. 이미 있으면 새 스프라이트로 다시 묶는다.</summary>
-    static string RebuildAtlasIfAny()
+    static string RebuildAtlasIfAny() // 기존 아틀라스가 존재하면 새 스프라이트로 재빌드
     {
         if (!AssetDatabase.IsValidFolder(ATLAS_DIR) || AssetDatabase.FindAssets("t:SpriteAtlas", new[] { ATLAS_DIR }).Length == 0) return null;
         Week5AtlasAndReview.BuildAtlases();
         return "Sprite Atlas : 기존 아틀라스가 있어 새 스프라이트로 다시 묶음";
     }
 
-    // ────────────────────────────────────────────────────────── 헬퍼
+    static string RawPath(string name) => $"{RAW}/{name}.png"; // 원본 이미지 전체 경로 반환
 
-    static string RawPath(string name) => $"{RAW}/{name}.png";
-
-    static Sprite PrefabSprite(string path)
+    static Sprite PrefabSprite(string path) // 프리팹의 SpriteRenderer 스프라이트 추출
     {
         var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         return go != null && go.TryGetComponent<SpriteRenderer>(out var sr) ? sr.sprite : null;
     }
 
-    static string Line(string label, Sprite s, CircleCollider2D col)
+    static string Line(string label, Sprite s, CircleCollider2D col) // 스프라이트 크기 및 콜라이더 지름 비교 로그 생성
     {
         var size = s.bounds.size;
         string colTxt = col == null ? "" :
@@ -355,15 +321,11 @@ public static class Week5AIAssets
     }
 }
 
-/// <summary>
-/// Raw/ 원본은 가공 도구가 파일을 직접 읽기 때문에 게임에서 쓰이지 않는다.
-/// 4주차 자동 규격(Sprite · PPU 64)이 붙지 않도록 일반 텍스처 · 작은 미리보기 크기로 임포트한다.
-/// </summary>
 public class Week5AIRawImport : AssetPostprocessor
 {
-    public override int GetPostprocessOrder() => 100;   // 4주차 CG2SpriteImportDefaults 뒤에 실행
+    public override int GetPostprocessOrder() => 100; // 임포트 후처리 실행 순서 지정
 
-    void OnPreprocessTexture()
+    void OnPreprocessTexture() // Raw 폴더 원본 이미지의 자동 스프라이트 변환 방지 설정
     {
         if (!assetPath.StartsWith("Assets/CG2Week5AI/Raw/")) return;
         var ti = (TextureImporter)assetImporter;

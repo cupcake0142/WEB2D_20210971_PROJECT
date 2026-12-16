@@ -1,24 +1,33 @@
-using System.Collections;
+﻿using System.Collections;
 using UnityEngine;
 
 /// <summary>
-/// 피격 플래시
-/// [v6 fix] MaterialPropertyBlock + SRP Batcher 경고 제거
-///          → color fallback 방식으로 단순화
-///          9주차 Shader Graph _FlashAmount 교체 예정
+/// 피격 플래시 — 10주차: Shader Graph의 _FlashAmount 값을 바꾼다.
+///   스크립트는 숫자 하나만 넘기고, 색을 섞는 계산(Lerp)은 GPU가 픽셀마다 한다.
+///   적마다 플래시 값이 달라야 하므로 이 렌더러만 쓰는 머티리얼 복사본을 한 번 만든다.
+///   (URP 공식 문서: SRP 프로젝트에서는 MaterialPropertyBlock 대신 머티리얼을 따로 쓴다)
+///   복사본은 직접 만든 것이므로 오브젝트가 사라질 때 직접 지운다.
 /// </summary>
 [RequireComponent(typeof(SpriteRenderer))]
 public class HitReceiver : MonoBehaviour
 {
     [SerializeField] float flashDuration = 0.12f;
-    [SerializeField] Color flashColor = Color.white;
-    SpriteRenderer _sr; Coroutine _co;
 
-    // Shader Graph 연동용 (9주차)
     static readonly int AID = Shader.PropertyToID("_FlashAmount");
-    static readonly int CID = Shader.PropertyToID("_FlashColor");
+    SpriteRenderer _sr;
+    Material _mat;
+    Coroutine _co;
 
-    void Awake() { _sr = GetComponent<SpriteRenderer>(); }
+    void Awake()
+    {
+        _sr = GetComponent<SpriteRenderer>();
+        _mat = _sr.material;   // .material = 이 렌더러만 쓰는 복사본을 만들어 돌려준다 (한 번만 부른다)
+    }
+
+    void OnDestroy()
+    {
+        if (_mat != null) Destroy(_mat);   // 복사본은 자동으로 지워지지 않는다
+    }
 
     public void OnHit()
     {
@@ -28,21 +37,19 @@ public class HitReceiver : MonoBehaviour
 
     IEnumerator Co()
     {
-        var original = _sr.color;
-        _sr.color = flashColor;
-        yield return new WaitForSeconds(flashDuration);
-        _sr.color = original;
+        // 1에서 시작해 flashDuration 동안 0으로 줄어든다. unscaledDeltaTime = 게임이 멈춰도(게임 오버 timeScale 0) 흐르는 시간
+        for (float t = 0; t < flashDuration; t += Time.unscaledDeltaTime)
+        {
+            SetFlashAmount(1f - t / flashDuration);
+            yield return null;
+        }
+        SetFlashAmount(0f);
     }
 
-    /// <summary>
-    /// Shader Graph FlashAmount 프로퍼티 직접 제어 (9주차용)
-    /// SRP Batcher 비호환 → 인스턴스 머티리얼 사용
-    /// </summary>
     public void SetFlashAmount(float v)
     {
-        // SRP Batcher 우회: 인스턴스 머티리얼로 변경
-        var mat = _sr.material; // 자동 인스턴스화
-        mat.SetFloat(AID, Mathf.Clamp01(v));
-        mat.SetColor(CID, flashColor);
+        if (_mat != null) _mat.SetFloat(AID, Mathf.Clamp01(v));
     }
+
+    void OnDisable() => SetFlashAmount(0f);   // 풀로 돌아간 적이 하얀 채로 다시 나오지 않게
 }

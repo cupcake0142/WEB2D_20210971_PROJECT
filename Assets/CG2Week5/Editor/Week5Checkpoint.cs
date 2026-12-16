@@ -3,18 +3,12 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// 5주차 메뉴 진입점과 체크포인트 진단.
-///
-///   1단계  카메라 리그 적용 — Cinemachine이 없으면 설치부터 안내한다.
-///   6단계  웹 빌드 전 점검 — 체크포인트 3가지(카메라·UI·에셋)를 한 번에 확인하고 결과를 표로 남긴다.
-/// </summary>
 public static class Week5Checkpoint
 {
-    const string RIG_MENU = "CG2 Lab/시네머신/카메라 리그 구성";
+    const string RIG_MENU = "CG2 Lab/시네머신/카메라 리그 구성"; // 시네머신 리그 구성 메뉴 경로
 
     [MenuItem("CG2 Lab/5주차/1. 카메라 리그 적용 (Follow + Confiner)", priority = 10)]
-    static void ApplyRig()
+    static void ApplyRig() // 시네머신 설치 확인 및 카메라 리그 적용
     {
         if (!PackageInstalled("com.unity.cinemachine"))
         {
@@ -24,41 +18,36 @@ public static class Week5Checkpoint
                 EditorApplication.ExecuteMenuItem("CG2 Lab/시네머신/Cinemachine 설치");
             return;
         }
-        // 리그 코드는 Cinemachine이 있을 때만 컴파일되는 별도 어셈블리에 있다. 메뉴 이름으로 부른다.
         if (!EditorApplication.ExecuteMenuItem(RIG_MENU))
             EditorUtility.DisplayDialog("카메라 리그",
                 "리그 메뉴를 찾지 못했습니다. Unity가 아직 컴파일 중이면 잠시 뒤 다시 누르세요.\n" +
                 "계속 안 되면 Console의 컴파일 에러를 확인하세요.", "확인");
     }
 
-    const int CAM = 1, UI = 2, ASSET = 4, WEB = 8;
+    const int CAM = 1, UI = 2, ASSET = 4, WEB = 8; // 진단 영역 비트 플래그
 
     [MenuItem("CG2 Lab/5주차/진단 — 1단계 카메라", priority = 80)]
-    static void DiagCamera() => Run(CAM, "1단계 카메라");
+    static void DiagCamera() => Run(CAM, "1단계 카메라"); // 카메라 설정 단독 진단
 
     [MenuItem("CG2 Lab/5주차/진단 — 3단계 UI", priority = 81)]
-    static void DiagUI() => Run(UI, "3단계 UI");
+    static void DiagUI() => Run(UI, "3단계 UI"); // UI 캔버스 및 레이캐스트 단독 진단
 
     [MenuItem("CG2 Lab/5주차/진단 — 4·5단계 에셋·아틀라스", priority = 82)]
-    static void DiagAsset() => Run(ASSET, "4·5단계 에셋·아틀라스");
+    static void DiagAsset() => Run(ASSET, "4·5단계 에셋·아틀라스"); // 에셋 규격 및 아틀라스 단독 진단
 
     [MenuItem("CG2 Lab/5주차/6. 웹 빌드 전 점검 (체크포인트)", priority = 60)]
-    public static void Check() => Run(CAM | UI | ASSET | WEB, "체크포인트");
+    public static void Check() => Run(CAM | UI | ASSET | WEB, "체크포인트"); // 전체 체크포인트 일괄 검사
 
-    /// <summary>
-    /// 단계별 진단과 최종 체크포인트가 같은 검사를 쓴다. 막힌 단계만 골라 부를 수 있게 영역을 나눴다.
-    /// </summary>
-    static void Run(int mask, string title)
+    static void Run(int mask, string title) // 지정된 영역의 체크리스트 검증 실행
     {
         var ok = new List<string>();
         int warn = 0;
-        void Item(bool pass, string text, string fix = null)
+        void Item(bool pass, string text, string fix = null) // 개별 점검 항목 결과 기록
         {
             ok.Add($"{(pass ? "✓" : "⚠")} {text}" + (!pass && fix != null ? $"\n            → {fix}" : ""));
             if (!pass) warn++;
         }
 
-        // ── ① 카메라 ──
         if ((mask & CAM) != 0)
         {
             ok.Add("[카메라]");
@@ -83,7 +72,6 @@ public static class Week5Checkpoint
             else Item(false, "CG2 CameraBounds 경계 폴리곤", "카메라 리그 구성을 다시 실행하세요.");
         }
 
-        // ── ② UI ──
         if ((mask & UI) != 0)
         {
             ok.Add("[UI]");
@@ -106,13 +94,12 @@ public static class Week5Checkpoint
                     Item(false, $"{n}가 {c.renderMode} — 비교가 끝났으면 Overlay로", "CG2 Lab → 5주차 → 3-1. Render Mode — Overlay");
             }
             int raycastTargets = 0;
-            foreach (var g in Object.FindObjectsByType<Graphic>((FindObjectsSortMode)FindObjectsInactive.Include))
+            foreach (var g in Object.FindObjectsByType<Graphic>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (g.raycastTarget && g.GetComponent<Selectable>() == null && !g.name.EndsWith("Panel")) raycastTargets++;
             Item(raycastTargets == 0, $"클릭 대상이 아닌 Graphic의 Raycast Target {raycastTargets}개",
                  "텍스트·아이콘은 Raycast Target을 끄면 GraphicRaycaster의 검사 대상이 준다");
         }
 
-        // ── ③ 에셋 · 아틀라스 ──
         if ((mask & ASSET) != 0)
         {
             ok.Add("[에셋]");
@@ -128,7 +115,6 @@ public static class Week5Checkpoint
                  "5-1 비교용 '끔' 상태입니다. CG2 Lab → 5주차 → 5-1을 한 번 더 눌러 켜세요 (끈 채로 빌드하면 아틀라스가 빠진다)");
         }
 
-        // ── ④ 웹 빌드 ──
         if ((mask & WEB) != 0)
         {
             ok.Add("[웹 빌드]");
@@ -152,14 +138,14 @@ public static class Week5Checkpoint
                       : ""));
     }
 
-    static GameObject FindRoot(string name)
+    static GameObject FindRoot(string name) // 활성 씬의 최상위 루트 오브젝트 검색
     {
         foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
             if (go.name == name) return go;
         return null;
     }
 
-    static void CheckSprite(System.Action<bool, string, string> item, string label, Sprite s)
+    static void CheckSprite(System.Action<bool, string, string> item, string label, Sprite s) // 스프라이트 규격 및 교체 여부 검증
     {
         if (s == null) { item(false, $"{label} 스프라이트 없음", null); return; }
         var ti = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(s)) as TextureImporter;
@@ -171,13 +157,13 @@ public static class Week5Checkpoint
         item(mine, $"{label}가 고유 아트(MyArt)로 교체됨", "CG2 Lab → 5주차 → 4. 아트 스튜디오 → 교체 적용");
     }
 
-    static Sprite PrefabSprite(string path)
+    static Sprite PrefabSprite(string path) // 프리팹의 SpriteRenderer 스프라이트 추출
     {
         var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         return go != null && go.TryGetComponent<SpriteRenderer>(out var sr) ? sr.sprite : null;
     }
 
-    static bool PackageInstalled(string id) =>
+    static bool PackageInstalled(string id) => // manifest.json에서 패키지 설치 여부 확인
         System.IO.File.Exists("Packages/manifest.json") &&
         System.IO.File.ReadAllText("Packages/manifest.json").Contains($"\"{id}\"");
 }

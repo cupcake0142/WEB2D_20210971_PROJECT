@@ -1,0 +1,28 @@
+[검증] 6주차 체크포인트 — 경고 5개
+        [색 공간]
+        ⚠ Color Space = Gamma
+            → 1-2. 색 공간 전환으로 Linear 복귀
+        ✓ 측정 #1 Linear · Gamma 둘 다 기록
+        ✓ 색 텍스처(스프라이트) 중 sRGB 꺼진 것 0개
+        [팔레트]
+        ✓ 팔레트 에셋 'My Palette'
+        ✓ 팔레트 검증 경고 0개
+        [UI]
+        ✓ CG2 Theme · UI 적용
+        ✓ 버튼 10개 중 규칙 밖 0개 (Image 흰색 + Normal = Sub2)
+        ✓ 포커스 링 스프라이트 (9-슬라이스)
+        ⚠ 한글 픽셀 폰트 0/20
+            → 3-1 → 3-2
+        [씬 톤]
+        ✓ CG2 Theme · 씬 톤 적용
+        ⚠ Global Light 2D #EFF3FF = 팔레트 환경광 #BFD0FF
+            → 4. 씬 톤 적용 다시 실행
+        ⚠ 측정 #2 틴트 방법별 비용 기록
+            → Play → 4-1
+        ✓ 조명 분리 — 배경 조명 / 캐릭터 조명
+        ⚠ 측정 #3 게임 전·후 비교 기록
+            → Play → 4-3
+        ℹ 측정 #3-4 게임 화면 Gamma 비교 — 교수자 시연 항목 (선택: Stop → 1-2 → Play → 4-3 → Stop → 1-2)
+        [문서]
+        ✓ 아트 가이드 Assets/CG2Week6/ArtGuide/ArtGuide.md
+        ── 마무리 ── Ctrl+S 저장 → README.md에 ArtGuide 링크 · 스와치 · 측정 #1·#2 · 테마 비교 스크린샷

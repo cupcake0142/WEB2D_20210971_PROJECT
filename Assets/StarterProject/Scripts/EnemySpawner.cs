@@ -45,16 +45,15 @@ public class EnemySpawner : MonoBehaviour
     /// 씬의 타일맵 전체를 감싸는 범위를 스폰 가능 영역으로 잡는다.
     /// 타일맵이 없으면 범위 제한을 걸지 않는다 — 2주차 기본 씬에서 기존 동작을 유지하기 위함이다.
     /// </summary>
-    void CacheSpawnArea()
+    void CacheSpawnArea() // 스폰 영역 캐싱
     {
-        foreach (var map in Object.FindObjectsByType<Tilemap>((FindObjectsSortMode)FindObjectsInactive.Exclude))
+        foreach (var map in Object.FindObjectsByType<Tilemap>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
         {
             var b = map.localBounds;
             b.center += map.transform.position;
             if (!_hasArea) { _area = b; _hasArea = true; }
             else _area.Encapsulate(b);
         }
-        // 바깥 벽 안쪽으로 물린다. Expand는 size에 더하므로 각 변에서 절반씩 줄어든다.
         if (_hasArea) _area.Expand(new Vector3(-edgeMargin * 2f, -edgeMargin * 2f, 0f));
     }
 

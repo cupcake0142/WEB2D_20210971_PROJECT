@@ -1,0 +1,50 @@
+{
+    "savedAt": "2026-11-27 21:31",
+    "scene": "Assets/Scenes/SampleScene.unity",
+    "slots": [
+        {
+            "key": "player",
+            "sprite": "c460ee69b3f0427489302692ad32914f:21300000"
+        },
+        {
+            "key": "enemy",
+            "sprite": "8e337fd89982d3a408f6856bd6774c4e:21300000"
+        },
+        {
+            "key": "projectile",
+            "sprite": "f3871697a6c415646acc59b28428e8a1:21300000"
+        },
+        {
+            "key": "hp",
+            "sprite": "c13bead518bfc6041a35f1b6c7d01e91:21300000"
+        },
+        {
+            "key": "exp",
+            "sprite": "75f5f2ed9ced5824a8f2e0158863e7f4:21300000"
+        },
+        {
+            "key": "coin",
+            "sprite": "f1b7460cc9bd1f14786895808f600b58:21300000"
+        },
+        {
+            "key": "damage",
+            "sprite": "031a89e3573715f4f833d984de7f00ca:21300000"
+        },
+        {
+            "key": "firerate",
+            "sprite": "7722fecc381460243a25dce7fa6056ce:21300000"
+        },
+        {
+            "key": "range",
+            "sprite": "1044a3377fdab8c44886f1a0a45e828d:21300000"
+        },
+        {
+            "key": "heal",
+            "sprite": "e9a7b25a1e8b57b4d9aa13b0c3e78e16:21300000"
+        },
+        {
+            "key": "speed",
+            "sprite": "f192e21732d3cc54883c9976287e5321:21300000"
+        }
+    ]
+}
